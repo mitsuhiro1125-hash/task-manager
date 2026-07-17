@@ -8,13 +8,16 @@ function todayJST() {
     year: jst.getUTCFullYear(),
     month: jst.getUTCMonth() + 1, // 1-12
     date: jst.getUTCDate(),
-    dow: jst.getUTCDay(), // 0(日)-6(土)
     dateObj: new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate())),
   };
 }
 
 function daysInMonth(year, month) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function ymd(d) {
+  return d.toISOString().slice(0, 10);
 }
 
 function isAuthorized(request) {
@@ -27,37 +30,58 @@ function isAuthorized(request) {
   return false;
 }
 
+// 今日から当月末までの間に該当する日を、定例タスクの設定に基づいてすべて生成する。
+// (毎月1日に自動実行された場合は月初〜月末の全件、手動実行の場合は当日〜月末の残り全件が対象になる)
 async function generate() {
-  const { year, month, date, dow, dateObj } = todayJST();
-  const monthlyPeriod = `${year}-${String(month).padStart(2, '0')}`;
-  const lastDayOfThisMonth = daysInMonth(year, month);
+  const { year, month, date, dateObj } = todayJST();
+  const lastDay = daysInMonth(year, month);
 
   const templates = await prisma.recurringTask.findMany({ where: { active: true } });
-  const created = [];
+  if (templates.length === 0) return [];
+
+  // 既にこの定例タスクから生成済みのタスク(今月分)を取得しておき、重複生成を防ぐ
+  const existing = await prisma.task.findMany({
+    where: {
+      recurringTaskId: { in: templates.map(t => t.id) },
+      startDate: {
+        gte: new Date(Date.UTC(year, month - 1, 1)),
+        lte: new Date(Date.UTC(year, month - 1, lastDay)),
+      },
+    },
+    select: { recurringTaskId: true, startDate: true },
+  });
+  const existingKeys = new Set(existing.map(e => `${e.recurringTaskId}_${ymd(e.startDate)}`));
+
+  const toCreate = [];
 
   for (const t of templates) {
-    let periodKey = null;
-    let shouldRun = false;
-
     if (t.frequency === 'monthly') {
-      const targetDay = Math.min(t.dayOfMonth || 1, lastDayOfThisMonth);
-      if (date === targetDay) shouldRun = true;
-      periodKey = monthlyPeriod;
+      const targetDay = Math.min(t.dayOfMonth || 1, lastDay);
+      if (targetDay < date) continue; // 今月分の該当日は既に過ぎている
+      const occDate = new Date(Date.UTC(year, month - 1, targetDay));
+      const key = `${t.id}_${ymd(occDate)}`;
+      if (existingKeys.has(key)) continue;
+      toCreate.push({ t, occDate });
     } else if (t.frequency === 'weekly') {
-      if (dow === t.dayOfWeek) shouldRun = true;
-      // ISO週ではなく「その週の日曜日の日付」を週の識別子として使う(シンプルにするため)
-      const sunday = new Date(dateObj);
-      sunday.setUTCDate(sunday.getUTCDate() - dow);
-      periodKey = sunday.toISOString().slice(0, 10);
+      for (let d = date; d <= lastDay; d++) {
+        const occDate = new Date(Date.UTC(year, month - 1, d));
+        if (occDate.getUTCDay() !== t.dayOfWeek) continue;
+        const key = `${t.id}_${ymd(occDate)}`;
+        if (existingKeys.has(key)) continue;
+        toCreate.push({ t, occDate });
+      }
     }
+  }
 
-    if (!shouldRun) continue;
-    if (t.lastGeneratedPeriod === periodKey) continue; // 既にこの期間で生成済み
+  if (toCreate.length === 0) return [];
 
-    const dueDate = new Date(dateObj);
+  const maxOrderAgg = await prisma.task.aggregate({ _max: { order: true } });
+  let nextOrder = (maxOrderAgg._max.order || 0) + 1;
+
+  const created = [];
+  for (const { t, occDate } of toCreate) {
+    const dueDate = new Date(occDate);
     dueDate.setUTCDate(dueDate.getUTCDate() + (t.dueOffsetDays || 0));
-
-    const maxOrder = await prisma.task.aggregate({ _max: { order: true } });
 
     const task = await prisma.task.create({
       data: {
@@ -68,18 +92,12 @@ async function generate() {
         priority: t.priority,
         status: 'todo',
         progress: 0,
-        startDate: dateObj,
+        startDate: occDate,
         dueDate: dueDate,
         recurringTaskId: t.id,
-        order: (maxOrder._max.order || 0) + 1,
+        order: nextOrder++,
       },
     });
-
-    await prisma.recurringTask.update({
-      where: { id: t.id },
-      data: { lastGeneratedPeriod: periodKey },
-    });
-
     created.push(task.id);
   }
 
