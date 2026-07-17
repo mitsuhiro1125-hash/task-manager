@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>タスク管理</title>
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#232946">
 <style>
   :root{
     --paper:#f6f3ec; --line:#e3ddcd; --ink:#232946; --ink-soft:#5b5f79;
@@ -224,8 +229,8 @@
       <button class="big-add-btn" id="newTaskBtn">＋ タスクを新規登録</button>
       <div class="toolbar">
         <select id="filterStatus">
+          <option value="not_done" selected>状態: 完了以外</option>
           <option value="">状態: すべて</option>
-          <option value="not_done">完了以外</option>
           <option value="todo">未着手</option>
           <option value="doing">進行中</option>
           <option value="review">確認中</option>
