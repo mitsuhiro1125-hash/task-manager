@@ -1,0 +1,19 @@
+{
+  "name": "task-manager",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/prepare-schema.js local && prisma generate && next dev",
+    "build": "node scripts/prepare-schema.js production && prisma generate && prisma db push && next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.1.0",
+    "next": "14.2.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "prisma": "^6.1.0"
+  }
+}

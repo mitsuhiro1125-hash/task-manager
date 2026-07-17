@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タスク管理</title>
+<style>
+  :root{
+    --paper:#f6f3ec; --line:#e3ddcd; --ink:#232946; --ink-soft:#5b5f79;
+    --hanko:#b23a2f; --card:#ffffff;
+    --shadow:0 1px 2px rgba(35,41,70,.08),0 2px 8px rgba(35,41,70,.06);
+    --todo:#9aa0c3; --doing:#b8860b; --review:#3d7a99; --done:#3f7d4f;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:"Hiragino Sans","Yu Gothic",-apple-system,sans-serif;background:var(--paper);color:var(--ink);}
+  button{cursor:pointer;font-family:inherit;}
+  input,select,textarea{font-family:inherit;font-size:15px;}
+
+  /* ---------- login ---------- */
+  #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+  .login-card{background:var(--card);padding:32px 28px;border-radius:8px;box-shadow:var(--shadow);width:100%;max-width:340px;}
+  .login-card h1{font-family:Georgia,serif;font-size:22px;margin:0 0 4px;}
+  .login-card .sub{font-size:12px;color:var(--ink-soft);margin-bottom:20px;}
+  .login-card label{display:block;font-size:12px;color:var(--ink-soft);margin:14px 0 4px;}
+  .login-card select, .login-card input{width:100%;padding:10px;border:1px solid var(--line);border-radius:4px;background:#fdfcf9;}
+  .login-card button{width:100%;margin-top:20px;padding:11px;border:none;border-radius:4px;background:var(--ink);color:var(--paper);font-weight:600;font-size:14px;}
+  .login-err{color:var(--hanko);font-size:12.5px;margin-top:10px;min-height:1em;}
+
+  /* ---------- app shell ---------- */
+  #app{display:none;min-height:100vh;position:relative;}
+  header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:2px solid var(--ink);background:var(--paper);position:sticky;top:0;z-index:10;flex-wrap:wrap;gap:8px;}
+  header h1{font-family:Georgia,serif;font-size:20px;margin:0;}
+  nav{display:flex;gap:4px;flex-wrap:wrap;}
+  nav button{padding:8px 14px;border:1px solid var(--line);background:var(--card);border-radius:5px;font-size:13px;color:var(--ink-soft);font-weight:600;}
+  nav button.active{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+  .whoami{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-soft);}
+  .whoami .dot{width:10px;height:10px;border-radius:50%;display:inline-block;}
+  .whoami button{background:none;border:none;color:var(--ink-soft);text-decoration:underline;font-size:12px;}
+
+  main{padding:18px 20px 90px;max-width:1180px;margin:0 auto;}
+  .view{display:none;}
+  .view.active{display:block;}
+
+  /* ---------- FAB (新規タスク追加) ---------- */
+  .fab{
+    position:fixed; right:22px; bottom:22px; z-index:50;
+    width:58px; height:58px; border-radius:50%;
+    background:var(--hanko); color:#fff; border:none;
+    font-size:28px; line-height:1; box-shadow:0 4px 14px rgba(178,58,47,.45);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .fab:active{ transform: scale(0.95); }
+
+  /* ---------- 新規タスク登録(最大ボタン) ---------- */
+  .big-add-btn{
+    display:block; width:100%;
+    padding:26px 20px;
+    margin-bottom:18px;
+    border:none; border-radius:10px;
+    background: var(--hanko);
+    color:#fff;
+    font-size:22px; font-weight:800;
+    letter-spacing:.04em;
+    box-shadow:0 4px 16px rgba(178,58,47,.35);
+  }
+  .big-add-btn:active{ transform: scale(0.99); }
+  @media (max-width:640px){
+    .big-add-btn{ font-size:19px; padding:22px 14px; }
+  }
+
+  .order-btns{display:flex;flex-direction:column;gap:2px;}
+  .order-btns button{border:1px solid var(--line);background:#fdfcf9;font-size:10px;padding:2px 6px;border-radius:3px;color:var(--ink-soft);}
+
+  /* ---------- color swatches ---------- */
+  .swatch-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-top:2px;}
+  .swatch{width:100%;aspect-ratio:1;border-radius:50%;border:2px solid transparent;padding:0;}
+  .swatch.selected{border-color:var(--ink);box-shadow:0 0 0 2px var(--paper) inset;}
+
+  /* ---------- dashboard ---------- */
+  .stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:20px;}
+  .stat{background:var(--card);border-radius:8px;padding:14px 16px;box-shadow:var(--shadow);}
+  .stat .num{font-size:26px;font-weight:700;font-family:Georgia,serif;}
+  .stat .label{font-size:11.5px;color:var(--ink-soft);letter-spacing:.04em;}
+  .stat.overdue .num{color:var(--hanko);}
+  .panel{background:var(--card);border-radius:8px;padding:16px;box-shadow:var(--shadow);margin-bottom:18px;}
+  .panel h2{font-size:14px;margin:0 0 12px;letter-spacing:.04em;color:var(--ink-soft);text-transform:uppercase;}
+  .bar-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:13px;}
+  .bar-row .name{width:90px;flex-shrink:0;}
+  .bar-track{flex:1;background:var(--line);border-radius:4px;height:16px;overflow:hidden;}
+  .bar-fill{height:100%;background:var(--ink);}
+  .bar-row .n{width:24px;text-align:right;color:var(--ink-soft);}
+  .deadline-item{display:flex;justify-content:space-between;font-size:13px;padding:7px 0;border-bottom:1px dashed var(--line);}
+  .deadline-item:last-child{border-bottom:none;}
+  .deadline-item .d.overdue{color:var(--hanko);font-weight:700;}
+
+  /* ---------- task list ---------- */
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center;}
+  .toolbar select{padding:7px 8px;border:1px solid var(--line);border-radius:4px;background:var(--card);}
+  .toolbar .spacer{flex:1;}
+  .btn-primary{padding:9px 16px;border:none;border-radius:5px;background:var(--ink);color:var(--paper);font-weight:600;font-size:13px;}
+  table.tasklist{width:100%;border-collapse:collapse;background:var(--card);border-radius:8px;overflow:hidden;box-shadow:var(--shadow);}
+  table.tasklist th{text-align:left;font-size:11.5px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;padding:10px 12px;border-bottom:1px solid var(--line);}
+  table.tasklist td{padding:10px 12px;border-bottom:1px solid var(--line);font-size:13.5px;vertical-align:middle;}
+  table.tasklist tr:last-child td{border-bottom:none;}
+  .badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:11px;font-weight:700;color:#fff;}
+  .badge.todo{background:var(--todo);} .badge.doing{background:var(--doing);}
+  .badge.review{background:var(--review);} .badge.done{background:var(--done);}
+  .pri-high{color:var(--hanko);font-weight:700;}
+  .cat-chip,.assignee-chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;}
+  .cat-chip .dot,.assignee-chip .dot{width:9px;height:9px;border-radius:50%;}
+  .row-actions button{border:1px solid var(--line);background:#fdfcf9;border-radius:3px;font-size:11px;padding:4px 8px;margin-right:4px;color:var(--ink-soft);}
+  .due.overdue{color:var(--hanko);font-weight:700;}
+
+  /* ---------- gantt ---------- */
+  .gantt-wrap{background:var(--card);border-radius:8px;box-shadow:var(--shadow);overflow:auto;max-width:100%;}
+  .gantt{display:table;}
+  .gantt-row{display:flex;border-bottom:1px solid var(--line);align-items:center;}
+  .gantt-label{width:220px;flex-shrink:0;padding:8px 10px;font-size:12.5px;position:sticky;left:0;background:var(--card);border-right:1px solid var(--line);z-index:2;}
+  .gantt-label .t{font-weight:600;}
+  .gantt-label .a{color:var(--ink-soft);font-size:11px;}
+  .gantt-track{position:relative;height:40px;}
+  .gantt-bar{position:absolute;top:8px;height:24px;border-radius:4px;opacity:.9;}
+  .gantt-bar .fill{position:absolute;left:0;top:0;bottom:0;background:rgba(255,255,255,.55);border-radius:4px 0 0 4px;}
+  .gantt-header{display:flex;border-bottom:2px solid var(--ink);position:sticky;top:0;background:var(--card);z-index:3;}
+  .gantt-header .gantt-label{background:var(--card);}
+  .gantt-day{flex-shrink:0;font-size:10px;color:var(--ink-soft);text-align:center;border-right:1px solid var(--line);padding:6px 0;}
+  .gantt-day.weekend{background:#f1eee5;}
+  .gantt-today{position:absolute;top:0;bottom:0;width:2px;background:var(--hanko);z-index:1;}
+  .gantt-empty{padding:30px;text-align:center;color:var(--ink-soft);font-size:13px;}
+
+  /* ---------- master (staff / category) ---------- */
+  .subtabs{display:flex;gap:6px;margin-bottom:14px;}
+  .subtabs button{padding:7px 14px;border:1px solid var(--line);background:var(--card);border-radius:5px;font-size:12.5px;color:var(--ink-soft);font-weight:600;}
+  .subtabs button.active{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+  .master-pane{display:none;}
+  .master-pane.active{display:block;}
+  .grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
+  .item-card{background:var(--card);border-radius:8px;padding:14px;box-shadow:var(--shadow);}
+  .item-card .name{font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:4px;}
+  .item-card .dot{width:12px;height:12px;border-radius:50%;flex-shrink:0;}
+  .item-card .role{font-size:11.5px;color:var(--ink-soft);margin-bottom:10px;}
+  .item-card button.edit{border:1px solid var(--line);background:#fdfcf9;border-radius:4px;padding:5px 10px;font-size:12px;}
+
+  /* ---------- modal ---------- */
+  .modal-bg{display:none;position:fixed;inset:0;background:rgba(35,41,70,.4);align-items:flex-start;justify-content:center;z-index:100;padding:30px 16px;overflow:auto;}
+  .modal-bg.active{display:flex;}
+  .modal{background:var(--card);border-radius:8px;padding:22px;width:100%;max-width:440px;box-shadow:var(--shadow);}
+  .modal h3{margin:0 0 16px;font-family:Georgia,serif;}
+  .modal label{display:block;font-size:12px;color:var(--ink-soft);margin:12px 0 4px;}
+  .modal input,.modal select,.modal textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:4px;background:#fdfcf9;}
+  .modal input[type="date"]{cursor:pointer;}
+  .modal textarea{min-height:60px;resize:vertical;}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;}
+  .modal-actions button{padding:9px 16px;border-radius:5px;font-size:13px;font-weight:600;border:1px solid var(--line);background:#fdfcf9;}
+  .modal-actions .save{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+  .modal-actions .danger{color:var(--hanko);border-color:var(--hanko);}
+  .row2{display:flex;gap:10px;}
+  .row2>div{flex:1;}
+  .status-progress-block{border-top:1px dashed var(--line);margin-top:16px;padding-top:8px;}
+  .comment-item{border-bottom:1px dashed var(--line);padding:6px 0;font-size:12.5px;}
+  .comment-item .meta{color:var(--ink-soft);font-size:11px;display:flex;justify-content:space-between;}
+  .comment-item .meta button{border:none;background:none;color:var(--ink-soft);text-decoration:underline;font-size:11px;}
+  .comment-item .body{margin-top:2px;white-space:pre-wrap;}
+
+  @media (max-width:640px){
+    header{padding:10px 12px;}
+    main{padding:14px 12px 100px;}
+    table.tasklist{font-size:12px;}
+    table.tasklist th:nth-child(4),table.tasklist td:nth-child(4){display:none;}
+    .fab{right:16px;bottom:16px;}
+  }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div class="login-card">
+    <h1>タスク管理</h1>
+    <div class="sub">担当者名とパスワードでログイン</div>
+    <label>担当者</label>
+    <select id="loginName"></select>
+    <label>パスワード</label>
+    <input id="loginPass" type="password" />
+    <button id="loginBtn">ログイン</button>
+    <div class="login-err" id="loginErr"></div>
+  </div>
+</div>
+
+<div id="app">
+  <header>
+    <h1>タスク管理</h1>
+    <nav>
+      <button data-view="tasks" class="active">タスク一覧</button>
+      <button data-view="dashboard">ダッシュボード</button>
+      <button data-view="gantt">ガントチャート</button>
+      <button data-view="master">マスタ管理</button>
+    </nav>
+    <div class="whoami">
+      <span class="dot" id="whoamiDot"></span>
+      <span id="whoamiName"></span>
+      <button id="logoutBtn">ログアウト</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- DASHBOARD -->
+    <section class="view" id="view-dashboard">
+      <div class="stat-row" id="statRow"></div>
+      <div class="panel">
+        <h2>担当者ごとの未完了タスク</h2>
+        <div id="byAssignee"></div>
+      </div>
+      <div class="panel">
+        <h2>期限が近いタスク</h2>
+        <div id="upcoming"></div>
+      </div>
+    </section>
+
+    <!-- TASKS -->
+    <section class="view active" id="view-tasks">
+      <button class="big-add-btn" id="newTaskBtn">＋ タスクを新規登録</button>
+      <div class="toolbar">
+        <select id="filterStatus">
+          <option value="">状態: すべて</option>
+          <option value="not_done">完了以外</option>
+          <option value="todo">未着手</option>
+          <option value="doing">進行中</option>
+          <option value="review">確認中</option>
+          <option value="done">完了</option>
+        </select>
+        <select id="filterAssignee"><option value="">担当者: すべて</option></select>
+        <select id="sortMode">
+          <option value="due">並び替え: 期限順</option>
+          <option value="manual">並び替え: 手動順</option>
+        </select>
+        <div class="spacer"></div>
+        <button id="exportCsvBtn">CSVエクスポート</button>
+      </div>
+      <table class="tasklist">
+        <thead><tr>
+          <th id="thOrder" style="display:none;"></th><th>タスク</th><th>担当者</th><th>状態</th><th>優先度</th><th>期限</th><th>進捗</th><th></th>
+        </tr></thead>
+        <tbody id="taskTbody"></tbody>
+      </table>
+    </section>
+
+    <!-- GANTT -->
+    <section class="view" id="view-gantt">
+      <div class="gantt-wrap"><div id="ganttRoot"></div></div>
+    </section>
+
+    <!-- MASTER -->
+    <section class="view" id="view-master">
+      <div class="subtabs">
+        <button data-pane="staff" class="active">担当者</button>
+        <button data-pane="category">カテゴリ</button>
+        <button data-pane="recurring">定例タスク</button>
+      </div>
+
+      <div class="master-pane active" id="pane-staff">
+        <div class="toolbar">
+          <div class="spacer"></div>
+          <button class="btn-primary" id="newStaffBtn">＋ 担当者を追加</button>
+        </div>
+        <div class="grid-cards" id="staffGrid"></div>
+      </div>
+
+      <div class="master-pane" id="pane-category">
+        <div class="toolbar">
+          <div class="spacer"></div>
+          <button class="btn-primary" id="newCategoryBtn">＋ カテゴリを追加</button>
+        </div>
+        <div class="grid-cards" id="categoryGrid"></div>
+      </div>
+
+      <div class="master-pane" id="pane-recurring">
+        <div class="toolbar">
+          <button id="runRecurringNowBtn">今すぐ生成を実行(テスト用)</button>
+          <div class="spacer"></div>
+          <button class="btn-primary" id="newRecurringBtn">＋ 定例タスクを追加</button>
+        </div>
+        <div id="recurringMsg" style="font-size:12.5px;color:var(--ink-soft);margin-bottom:10px;"></div>
+        <div class="grid-cards" id="recurringGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <button class="fab" id="fabAddTask" title="新規タスクを追加">＋</button>
+</div>
+
+<!-- TASK MODAL -->
+<div class="modal-bg" id="taskModalBg">
+  <div class="modal">
+    <h3 id="taskModalTitle">新規タスク</h3>
+
+    <label>カテゴリ</label>
+    <select id="f-category"><option value="">未分類</option></select>
+
+    <label>タスク名</label>
+    <input id="f-title" />
+
+    <label>詳細</label>
+    <textarea id="f-desc"></textarea>
+
+    <div class="row2">
+      <div><label>担当者</label><select id="f-assignee"></select></div>
+      <div><label>優先度</label>
+        <select id="f-priority">
+          <option value="low">低</option>
+          <option value="normal" selected>中</option>
+          <option value="high">高</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div><label>開始日</label><input type="date" id="f-start" /></div>
+      <div><label>期限</label><input type="date" id="f-due" /></div>
+    </div>
+
+    <div class="status-progress-block" id="statusProgressBlock" style="display:none;">
+      <div class="row2">
+        <div><label>状態</label>
+          <select id="f-status">
+            <option value="todo">未着手</option>
+            <option value="doing">進行中</option>
+            <option value="review">確認中</option>
+            <option value="done">完了</option>
+          </select>
+        </div>
+        <div><label>進捗 (%)</label><input type="number" id="f-progress" min="0" max="100" value="0" /></div>
+      </div>
+    </div>
+
+    <div class="status-progress-block" id="commentBlock" style="display:none;">
+      <label style="margin-top:0;">コメント</label>
+      <div id="commentList" style="max-height:180px;overflow:auto;margin-bottom:8px;"></div>
+      <textarea id="newCommentText" placeholder="コメントを入力..." style="min-height:44px;"></textarea>
+      <button id="addCommentBtn" style="margin-top:6px;padding:7px 14px;border:1px solid var(--line);background:#fdfcf9;border-radius:4px;font-size:12.5px;">コメントを追加</button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="danger" id="taskDeleteBtn" style="display:none;">削除</button>
+      <button id="taskCancelBtn">キャンセル</button>
+      <button class="save" id="taskSaveBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- STAFF MODAL -->
+<div class="modal-bg" id="staffModalBg">
+  <div class="modal">
+    <h3 id="staffModalTitle">担当者を追加</h3>
+    <label>名前</label>
+    <input id="s-name" />
+    <label>パスワード<span id="s-pass-hint" style="color:var(--ink-soft);font-weight:400;"></span></label>
+    <input id="s-pass" type="text" placeholder="変更する場合のみ入力"/>
+    <label>表示カラー</label>
+    <div class="swatch-grid" id="s-color-grid"></div>
+    <input type="hidden" id="s-color" value="#5b6ee8" />
+    <label><input type="checkbox" id="s-admin" style="width:auto;display:inline-block;margin-right:6px;" />管理者(マスタ管理の追加・削除ができる)</label>
+    <div class="modal-actions">
+      <button class="danger" id="staffDeleteBtn" style="display:none;">削除</button>
+      <button id="staffCancelBtn">キャンセル</button>
+      <button class="save" id="staffSaveBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- CATEGORY MODAL -->
+<div class="modal-bg" id="categoryModalBg">
+  <div class="modal">
+    <h3 id="categoryModalTitle">カテゴリを追加</h3>
+    <label>カテゴリ名</label>
+    <input id="c-name" />
+    <label>表示カラー</label>
+    <div class="swatch-grid" id="c-color-grid"></div>
+    <input type="hidden" id="c-color" value="#5b6ee8" />
+    <div class="modal-actions">
+      <button class="danger" id="categoryDeleteBtn" style="display:none;">削除</button>
+      <button id="categoryCancelBtn">キャンセル</button>
+      <button class="save" id="categorySaveBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- RECURRING TASK MODAL -->
+<div class="modal-bg" id="recurringModalBg">
+  <div class="modal">
+    <h3 id="recurringModalTitle">定例タスクを追加</h3>
+    <label>タイトル</label>
+    <input id="r-title" />
+    <label>詳細</label>
+    <textarea id="r-desc"></textarea>
+    <div class="row2">
+      <div><label>カテゴリ</label><select id="r-category"></select></div>
+      <div><label>担当者</label><select id="r-assignee"></select></div>
+    </div>
+    <div class="row2">
+      <div><label>優先度</label>
+        <select id="r-priority">
+          <option value="low">低</option>
+          <option value="normal" selected>中</option>
+          <option value="high">高</option>
+        </select>
+      </div>
+      <div><label>期限(生成日から何日後)</label><input type="number" id="r-dueoffset" min="0" value="0" /></div>
+    </div>
+    <label>頻度</label>
+    <select id="r-frequency">
+      <option value="monthly">毎月</option>
+      <option value="weekly">毎週</option>
+    </select>
+    <div id="r-monthly-block">
+      <label>毎月何日に登録するか</label>
+      <select id="r-dayofmonth"></select>
+    </div>
+    <div id="r-weekly-block" style="display:none;">
+      <label>毎週何曜日に登録するか</label>
+      <select id="r-dayofweek">
+        <option value="0">日曜日</option>
+        <option value="1">月曜日</option>
+        <option value="2">火曜日</option>
+        <option value="3">水曜日</option>
+        <option value="4">木曜日</option>
+        <option value="5">金曜日</option>
+        <option value="6">土曜日</option>
+      </select>
+    </div>
+    <label style="margin-top:12px;"><input type="checkbox" id="r-active" checked style="width:auto;display:inline-block;margin-right:6px;" />有効(オフにすると自動生成を停止します)</label>
+    <div class="modal-actions">
+      <button class="danger" id="recurringDeleteBtn" style="display:none;">削除</button>
+      <button id="recurringCancelBtn">キャンセル</button>
+      <button class="save" id="recurringSaveBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STATUS_LABEL = {todo:'未着手', doing:'進行中', review:'確認中', done:'完了'};
+const PRI_LABEL = {low:'低', normal:'中', high:'高'};
+const PALETTE = [
+  '#b23a2f','#e05252','#e67e22','#f39c12','#c9a227','#8e5b3c',
+  '#3f7d4f','#16a085','#00b894','#3d7a99','#2980b9','#2c3e50',
+  '#5b6ee8','#8e44ad','#e84393','#d35400','#7f8c8d','#34495e',
+  '#27ae60','#636e72'
+];
+
+function renderSwatchGrid(gridId, hiddenInputId, selected){
+  const grid = document.getElementById(gridId);
+  const hidden = document.getElementById(hiddenInputId);
+  const cur = selected || PALETTE[0];
+  hidden.value = cur;
+  grid.innerHTML = PALETTE.map(c=>
+    `<button type="button" class="swatch ${c===cur?'selected':''}" style="background:${c};" data-color="${c}"></button>`
+  ).join('');
+  grid.querySelectorAll('.swatch').forEach(btn=>{
+    btn.onclick = ()=>{
+      hidden.value = btn.dataset.color;
+      grid.querySelectorAll('.swatch').forEach(b=>b.classList.remove('selected'));
+      btn.classList.add('selected');
+    };
+  });
+}
+
+let staffList = [];
+let taskList = [];
+let categoryList = [];
+let recurringList = [];
+let currentUser = null;
+let editingTaskId = null;
+let editingStaffId = null;
+let editingCategoryId = null;
+let editingRecurringId = null;
+
+// ---------- helpers ----------
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+function isOverdue(due, status){ return due && status!=='done' && due.slice(0,10) < todayStr(); }
+function fmtDate(d){ return d ? d.slice(0,10) : ''; }
+
+async function api(path, opts){
+  const res = await fetch('/api'+path, {
+    headers:{'Content-Type':'application/json'},
+    ...opts,
+  });
+  if(!res.ok){
+    const err = await res.json().catch(()=>({error:'エラーが発生しました'}));
+    throw new Error(err.error || 'エラーが発生しました');
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+// 数字部分をクリックしてもカレンダーが開くように
+function enableDatePicker(input){
+  input.addEventListener('click', ()=>{
+    if(input.showPicker){ try{ input.showPicker(); }catch(e){} }
+  });
+}
+
+// ---------- login ----------
+async function loadStaffForLogin(){
+  const list = await api('/staff');
+  const sel = document.getElementById('loginName');
+  sel.innerHTML = list.map(s=>`<option value="${s.name}">${s.name}</option>`).join('') || '<option value="">(担当者未登録)</option>';
+}
+
+document.getElementById('loginBtn').onclick = async ()=>{
+  const name = document.getElementById('loginName').value;
+  const password = document.getElementById('loginPass').value;
+  const errEl = document.getElementById('loginErr');
+  errEl.textContent='';
+  try{
+    const user = await api('/login', {method:'POST', body: JSON.stringify({name, password})});
+    currentUser = user;
+    sessionStorage.setItem('tm_user', JSON.stringify(user));
+    startApp();
+  }catch(e){
+    errEl.textContent = e.message;
+  }
+};
+
+document.getElementById('logoutBtn').onclick = ()=>{
+  sessionStorage.removeItem('tm_user');
+  location.reload();
+};
+
+// ---------- nav ----------
+document.querySelectorAll('header nav button').forEach(btn=>{
+  btn.onclick = ()=>{
+    document.querySelectorAll('header nav button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('main .view').forEach(v=>v.classList.remove('active'));
+    document.getElementById('view-'+btn.dataset.view).classList.add('active');
+    if(btn.dataset.view==='gantt') renderGantt();
+  };
+});
+
+// master 内のサブタブ
+document.querySelectorAll('.subtabs button').forEach(btn=>{
+  btn.onclick = ()=>{
+    document.querySelectorAll('.subtabs button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.master-pane').forEach(p=>p.classList.remove('active'));
+    document.getElementById('pane-'+btn.dataset.pane).classList.add('active');
+  };
+});
+
+// ---------- data load ----------
+async function loadAll(){
+  [staffList, taskList, categoryList, recurringList] = await Promise.all([api('/staff'), api('/tasks'), api('/categories'), api('/recurring')]);
+  renderDashboard();
+  renderFilters();
+  renderTasks();
+  renderStaff();
+  renderCategories();
+  renderRecurring();
+}
+
+function staffById(id){ return staffList.find(s=>s.id===id); }
+function categoryById(id){ return categoryList.find(c=>c.id===id); }
+
+// ---------- dashboard ----------
+function renderDashboard(){
+  const total = taskList.length;
+  const byStatus = {todo:0, doing:0, review:0, done:0};
+  let overdue = 0;
+  taskList.forEach(t=>{
+    byStatus[t.status] = (byStatus[t.status]||0)+1;
+    if(isOverdue(t.dueDate, t.status)) overdue++;
+  });
+  const stats = [
+    {label:'合計タスク', num:total},
+    {label:'未着手', num:byStatus.todo},
+    {label:'進行中', num:byStatus.doing},
+    {label:'完了', num:byStatus.done},
+    {label:'期限超過', num:overdue, cls:'overdue'},
+  ];
+  document.getElementById('statRow').innerHTML = stats.map(s=>
+    `<div class="stat ${s.cls||''}"><div class="num">${s.num}</div><div class="label">${s.label}</div></div>`
+  ).join('');
+
+  const open = taskList.filter(t=>t.status!=='done');
+  const maxCount = Math.max(1, ...staffList.map(s=>open.filter(t=>t.assigneeId===s.id).length));
+  document.getElementById('byAssignee').innerHTML = staffList.map(s=>{
+    const n = open.filter(t=>t.assigneeId===s.id).length;
+    const pct = Math.round(n/maxCount*100);
+    return `<div class="bar-row"><div class="name">${s.name}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${s.color}"></div></div><div class="n">${n}</div></div>`;
+  }).join('') || '<div style="color:var(--ink-soft);font-size:13px;">担当者が登録されていません</div>';
+
+  const upcoming = taskList.filter(t=>t.dueDate && t.status!=='done').sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).slice(0,8);
+  document.getElementById('upcoming').innerHTML = upcoming.map(t=>{
+    const ov = isOverdue(t.dueDate, t.status);
+    return `<div class="deadline-item"><span>${t.title}${t.assignee? ' — '+t.assignee.name:''}</span><span class="d ${ov?'overdue':''}">${fmtDate(t.dueDate)}${ov?'(超過)':''}</span></div>`;
+  }).join('') || '<div style="color:var(--ink-soft);font-size:13px;">期限が設定されたタスクはありません</div>';
+}
+
+// ---------- task filters ----------
+function renderFilters(){
+  const sel = document.getElementById('filterAssignee');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">担当者: すべて</option>' + staffList.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  sel.value = cur;
+}
+document.getElementById('filterStatus').onchange = renderTasks;
+document.getElementById('filterAssignee').onchange = renderTasks;
+document.getElementById('sortMode').onchange = renderTasks;
+
+// ---------- task list ----------
+function renderTasks(){
+  const statusF = document.getElementById('filterStatus').value;
+  const assigneeF = document.getElementById('filterAssignee').value;
+  const sortMode = document.getElementById('sortMode').value;
+  let list = taskList.slice();
+  if(statusF === 'not_done') list = list.filter(t=>t.status!=='done');
+  else if(statusF) list = list.filter(t=>t.status===statusF);
+  if(assigneeF) list = list.filter(t=>String(t.assigneeId)===assigneeF);
+
+  if(sortMode==='manual'){
+    list.sort((a,b)=>a.order-b.order);
+  }else{
+    list.sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999'));
+  }
+
+  document.getElementById('thOrder').style.display = sortMode==='manual' ? '' : 'none';
+
+  document.getElementById('taskTbody').innerHTML = list.map((t,i)=>{
+    const ov = isOverdue(t.dueDate, t.status);
+    const orderCell = sortMode==='manual' ? `<td><div class="order-btns">
+        <button ${i===0?'disabled':''} onclick="moveTask(${t.id},-1)">▲</button>
+        <button ${i===list.length-1?'disabled':''} onclick="moveTask(${t.id},1)">▼</button>
+      </div></td>` : '<td style="display:none;"></td>';
+    return `<tr>
+      ${orderCell}
+      <td>${t.title}${t.category?`<div style="font-size:11px;color:var(--ink-soft);"><span class="cat-chip"><span class="dot" style="background:${t.category.color}"></span>${t.category.name}</span></div>`:''}</td>
+      <td>${t.assignee?`<span class="assignee-chip"><span class="dot" style="background:${t.assignee.color}"></span>${t.assignee.name}</span>`:'<span style="color:var(--ink-soft);">未割当</span>'}</td>
+      <td><span class="badge ${t.status}">${STATUS_LABEL[t.status]}</span></td>
+      <td class="${t.priority==='high'?'pri-high':''}">${PRI_LABEL[t.priority]}</td>
+      <td class="due ${ov?'overdue':''}">${fmtDate(t.dueDate)}</td>
+      <td>${t.progress}%</td>
+      <td class="row-actions"><button onclick="openTaskModal(${t.id})">編集</button><button onclick="duplicateTask(${t.id})">複製</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">該当するタスクはありません</td></tr>';
+}
+
+async function moveTask(id, dir){
+  const ordered = taskList.slice().sort((a,b)=>a.order-b.order);
+  const idx = ordered.findIndex(t=>t.id===id);
+  const swapIdx = idx+dir;
+  if(swapIdx<0 || swapIdx>=ordered.length) return;
+  const a = ordered[idx], b = ordered[swapIdx];
+  await Promise.all([
+    api('/tasks/'+a.id, {method:'PUT', body: JSON.stringify({order:b.order})}),
+    api('/tasks/'+b.id, {method:'PUT', body: JSON.stringify({order:a.order})}),
+  ]);
+  await loadAll();
+}
+
+// ---------- task modal ----------
+function fillAssigneeSelect(sel, selectedId){
+  sel.innerHTML = '<option value="">未割当</option>' + staffList.map(s=>`<option value="${s.id}" ${s.id===selectedId?'selected':''}>${s.name}</option>`).join('');
+}
+function fillCategorySelect(sel, selectedId){
+  sel.innerHTML = '<option value="">未分類</option>' + categoryList.map(c=>`<option value="${c.id}" ${c.id===selectedId?'selected':''}>${c.name}</option>`).join('');
+}
+
+function openTaskModal(id){
+  editingTaskId = id || null;
+  const t = id ? taskList.find(x=>x.id===id) : null;
+  document.getElementById('taskModalTitle').textContent = t ? 'タスクを編集' : '新規タスク';
+  fillCategorySelect(document.getElementById('f-category'), t ? t.categoryId : null);
+  document.getElementById('f-title').value = t ? t.title : '';
+  document.getElementById('f-desc').value = t ? t.description : '';
+  fillAssigneeSelect(document.getElementById('f-assignee'), t ? t.assigneeId : null);
+  document.getElementById('f-priority').value = t ? t.priority : 'normal';
+  document.getElementById('f-start').value = t ? fmtDate(t.startDate) : '';
+  document.getElementById('f-due').value = t ? fmtDate(t.dueDate) : '';
+  document.getElementById('f-status').value = t ? t.status : 'todo';
+  document.getElementById('f-progress').value = t ? t.progress : 0;
+  document.getElementById('taskDeleteBtn').style.display = t ? 'inline-block' : 'none';
+  // 新規作成時は状態・進捗を隠す(既定値: 未着手・0%)。編集時のみ表示。
+  document.getElementById('statusProgressBlock').style.display = t ? 'block' : 'none';
+  document.getElementById('commentBlock').style.display = t ? 'block' : 'none';
+  document.getElementById('newCommentText').value = '';
+  if(t){ loadComments(t.id); } else { document.getElementById('commentList').innerHTML=''; }
+  document.getElementById('taskModalBg').classList.add('active');
+}
+document.getElementById('newTaskBtn').onclick = ()=>openTaskModal(null);
+document.getElementById('fabAddTask').onclick = ()=>openTaskModal(null);
+document.getElementById('taskCancelBtn').onclick = ()=>document.getElementById('taskModalBg').classList.remove('active');
+enableDatePicker(document.getElementById('f-start'));
+enableDatePicker(document.getElementById('f-due'));
+
+document.getElementById('taskSaveBtn').onclick = async ()=>{
+  const payload = {
+    title: document.getElementById('f-title').value.trim(),
+    categoryId: document.getElementById('f-category').value || null,
+    description: document.getElementById('f-desc').value.trim(),
+    assigneeId: document.getElementById('f-assignee').value || null,
+    priority: document.getElementById('f-priority').value,
+    startDate: document.getElementById('f-start').value || null,
+    dueDate: document.getElementById('f-due').value || null,
+  };
+  if(editingTaskId){
+    payload.status = document.getElementById('f-status').value;
+    payload.progress = Number(document.getElementById('f-progress').value)||0;
+  }else{
+    payload.status = 'todo';
+    payload.progress = 0;
+  }
+  if(!payload.title){ alert('タスク名を入力してください'); return; }
+  if(editingTaskId){
+    await api('/tasks/'+editingTaskId, {method:'PUT', body: JSON.stringify(payload)});
+  }else{
+    await api('/tasks', {method:'POST', body: JSON.stringify(payload)});
+  }
+  document.getElementById('taskModalBg').classList.remove('active');
+  await loadAll();
+};
+
+document.getElementById('taskDeleteBtn').onclick = async ()=>{
+  if(!editingTaskId) return;
+  if(!confirm('このタスクを削除しますか?')) return;
+  await api('/tasks/'+editingTaskId, {method:'DELETE'});
+  document.getElementById('taskModalBg').classList.remove('active');
+  await loadAll();
+};
+
+// ---------- comments ----------
+async function loadComments(taskId){
+  const list = await api('/tasks/'+taskId+'/comments');
+  renderComments(taskId, list);
+}
+
+function renderComments(taskId, list){
+  document.getElementById('commentList').innerHTML = list.map(c=>{
+    const canDelete = currentUser && (currentUser.isAdmin || (c.author && c.author.id===currentUser.id));
+    const when = new Date(c.createdAt).toLocaleString('ja-JP', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
+    return `<div class="comment-item">
+      <div class="meta"><span>${c.author?c.author.name:'不明'} ・ ${when}</span>${canDelete?`<button onclick="deleteComment(${taskId},${c.id})">削除</button>`:''}</div>
+      <div class="body"></div>
+    </div>`;
+  }).join('') || '<div style="color:var(--ink-soft);font-size:12px;">コメントはまだありません</div>';
+  // XSS対策のためテキストはtextContentで挿入
+  const bodies = document.querySelectorAll('#commentList .comment-item .body');
+  list.forEach((c,i)=>{ if(bodies[i]) bodies[i].textContent = c.body; });
+}
+
+document.getElementById('addCommentBtn').onclick = async ()=>{
+  if(!editingTaskId) return;
+  const text = document.getElementById('newCommentText').value.trim();
+  if(!text) return;
+  await api('/tasks/'+editingTaskId+'/comments', {method:'POST', body: JSON.stringify({body:text, authorId: currentUser.id})});
+  document.getElementById('newCommentText').value = '';
+  await loadComments(editingTaskId);
+};
+
+async function deleteComment(taskId, commentId){
+  if(!confirm('このコメントを削除しますか?')) return;
+  await api('/comments/'+commentId, {method:'DELETE'});
+  await loadComments(taskId);
+}
+
+// ---------- duplicate task ----------
+async function duplicateTask(id){
+  const t = taskList.find(x=>x.id===id);
+  if(!t) return;
+  if(!confirm(`「${t.title}」を複製しますか?`)) return;
+  await api('/tasks', {method:'POST', body: JSON.stringify({
+    title: t.title + 'のコピー',
+    categoryId: t.categoryId,
+    description: t.description,
+    assigneeId: t.assigneeId,
+    priority: t.priority,
+    startDate: t.startDate,
+    dueDate: t.dueDate,
+    status: 'todo',
+    progress: 0,
+  })});
+  await loadAll();
+}
+
+// ---------- CSV export ----------
+function csvEscape(v){
+  const s = (v===null||v===undefined) ? '' : String(v);
+  if(/[",\n]/.test(s)) return '"' + s.replace(/"/g,'""') + '"';
+  return s;
+}
+
+document.getElementById('exportCsvBtn').onclick = ()=>{
+  const statusF = document.getElementById('filterStatus').value;
+  const assigneeF = document.getElementById('filterAssignee').value;
+  let list = taskList.slice();
+  if(statusF === 'not_done') list = list.filter(t=>t.status!=='done');
+  else if(statusF) list = list.filter(t=>t.status===statusF);
+  if(assigneeF) list = list.filter(t=>String(t.assigneeId)===assigneeF);
+
+  const header = ['タスク名','カテゴリ','担当者','状態','優先度','開始日','期限','進捗(%)','詳細'];
+  const rows = list.map(t=>[
+    t.title,
+    t.category?t.category.name:'',
+    t.assignee?t.assignee.name:'',
+    STATUS_LABEL[t.status],
+    PRI_LABEL[t.priority],
+    fmtDate(t.startDate),
+    fmtDate(t.dueDate),
+    t.progress,
+    t.description,
+  ]);
+  const csv = [header, ...rows].map(r=>r.map(csvEscape).join(',')).join('\r\n');
+  const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'タスク一覧_' + todayStr() + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+// ---------- gantt ----------
+function renderGantt(){
+  const withDates = taskList.filter(t=>t.startDate && t.dueDate);
+  const root = document.getElementById('ganttRoot');
+  if(withDates.length===0){
+    root.innerHTML = '<div class="gantt-empty">開始日と期限の両方が設定されたタスクがありません。タスク一覧から日付を設定してください。</div>';
+    return;
+  }
+  const DAY = 26;
+  let minDate = withDates.reduce((m,t)=>t.startDate<m?t.startDate:m, withDates[0].startDate);
+  let maxDate = withDates.reduce((m,t)=>t.dueDate>m?t.dueDate:m, withDates[0].dueDate);
+  const start = new Date(minDate.slice(0,10)); start.setDate(start.getDate()-2);
+  const end = new Date(maxDate.slice(0,10)); end.setDate(end.getDate()+3);
+  const totalDays = Math.max(1, Math.round((end-start)/86400000));
+  const today = new Date(todayStr());
+  const todayOffset = Math.round((today-start)/86400000);
+
+  let headerDays = '';
+  for(let i=0;i<totalDays;i++){
+    const d = new Date(start); d.setDate(d.getDate()+i);
+    const isWeekend = d.getDay()===0 || d.getDay()===6;
+    const label = d.getDate()===1 ? (d.getMonth()+1)+'/'+d.getDate() : (d.getDate()%5===0 ? d.getDate() : '');
+    headerDays += `<div class="gantt-day ${isWeekend?'weekend':''}" style="width:${DAY}px;">${label}</div>`;
+  }
+
+  let rows = withDates.slice().sort((a,b)=>a.startDate.localeCompare(b.startDate)).map(t=>{
+    const s = new Date(t.startDate.slice(0,10));
+    const dueD = new Date(t.dueDate.slice(0,10));
+    const offset = Math.round((s-start)/86400000);
+    const len = Math.max(1, Math.round((dueD-s)/86400000)+1);
+    const color = t.category ? t.category.color : (t.assignee ? t.assignee.color : '#9aa0c3');
+    return `<div class="gantt-row">
+      <div class="gantt-label"><div class="t">${t.title}</div><div class="a">${t.assignee?t.assignee.name:'未割当'} ・ ${STATUS_LABEL[t.status]}</div></div>
+      <div class="gantt-track" style="width:${totalDays*DAY}px;">
+        <div class="gantt-bar" style="left:${offset*DAY}px;width:${len*DAY-2}px;background:${color};">
+          <div class="fill" style="width:${100-t.progress}%;left:${t.progress}%;"></div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  root.innerHTML = `
+    <div class="gantt-header">
+      <div class="gantt-label"></div>
+      <div style="display:flex;position:relative;">${headerDays}
+        <div class="gantt-today" style="left:${todayOffset*DAY}px;"></div>
+      </div>
+    </div>
+    <div class="gantt">${rows}</div>
+  `;
+}
+
+// ---------- staff master ----------
+function renderStaff(){
+  const canManage = currentUser && currentUser.isAdmin;
+  const ordered = staffList.slice().sort((a,b)=>a.order-b.order);
+  document.getElementById('staffGrid').innerHTML = ordered.map((s,i)=>`
+    <div class="item-card">
+      <div class="name"><span class="dot" style="background:${s.color}"></span>${s.name}</div>
+      <div class="role">${s.isAdmin?'管理者':'メンバー'}</div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="edit" onclick="openStaffModal(${s.id})">編集</button>
+        ${canManage ? `<div class="order-btns">
+          <button ${i===0?'disabled':''} onclick="moveStaff(${s.id},-1)">▲</button>
+          <button ${i===ordered.length-1?'disabled':''} onclick="moveStaff(${s.id},1)">▼</button>
+        </div>` : ''}
+      </div>
+    </div>
+  `).join('') || '<div style="color:var(--ink-soft);font-size:13px;">担当者が登録されていません</div>';
+
+  document.getElementById('newStaffBtn').style.display = canManage ? 'inline-block' : 'none';
+}
+
+async function moveStaff(id, dir){
+  const ordered = staffList.slice().sort((a,b)=>a.order-b.order);
+  const idx = ordered.findIndex(s=>s.id===id);
+  const swapIdx = idx+dir;
+  if(swapIdx<0 || swapIdx>=ordered.length) return;
+  const a = ordered[idx], b = ordered[swapIdx];
+  await Promise.all([
+    api('/staff/'+a.id, {method:'PUT', body: JSON.stringify({order:b.order})}),
+    api('/staff/'+b.id, {method:'PUT', body: JSON.stringify({order:a.order})}),
+  ]);
+  await loadAll();
+}
+
+function openStaffModal(id){
+  editingStaffId = id || null;
+  const s = id ? staffById(id) : null;
+  document.getElementById('staffModalTitle').textContent = s ? '担当者を編集' : '担当者を追加';
+  document.getElementById('s-name').value = s ? s.name : '';
+  document.getElementById('s-pass').value = '';
+  document.getElementById('s-pass-hint').textContent = s ? '(空欄なら変更なし)' : '';
+  renderSwatchGrid('s-color-grid', 's-color', s ? s.color : null);
+  document.getElementById('s-admin').checked = s ? s.isAdmin : false;
+  document.getElementById('staffDeleteBtn').style.display = (s && currentUser.isAdmin) ? 'inline-block' : 'none';
+  document.getElementById('staffModalBg').classList.add('active');
+}
+document.getElementById('newStaffBtn').onclick = ()=>openStaffModal(null);
+document.getElementById('staffCancelBtn').onclick = ()=>document.getElementById('staffModalBg').classList.remove('active');
+
+document.getElementById('staffSaveBtn').onclick = async ()=>{
+  const name = document.getElementById('s-name').value.trim();
+  const password = document.getElementById('s-pass').value;
+  const color = document.getElementById('s-color').value;
+  const isAdmin = document.getElementById('s-admin').checked;
+  if(!name){ alert('名前を入力してください'); return; }
+  try{
+    if(editingStaffId){
+      const payload = {name, color, isAdmin};
+      if(password) payload.password = password;
+      await api('/staff/'+editingStaffId, {method:'PUT', body: JSON.stringify(payload)});
+    }else{
+      if(!password){ alert('パスワードを入力してください'); return; }
+      await api('/staff', {method:'POST', body: JSON.stringify({name, password, color, isAdmin})});
+    }
+    document.getElementById('staffModalBg').classList.remove('active');
+    await loadAll();
+  }catch(e){ alert(e.message); }
+};
+
+document.getElementById('staffDeleteBtn').onclick = async ()=>{
+  if(!editingStaffId) return;
+  if(!confirm('この担当者を削除しますか? 担当していたタスクは「未割当」になります。')) return;
+  await api('/staff/'+editingStaffId, {method:'DELETE'});
+  document.getElementById('staffModalBg').classList.remove('active');
+  await loadAll();
+};
+
+// ---------- category master ----------
+function renderCategories(){
+  const canManage = currentUser && currentUser.isAdmin;
+  const ordered = categoryList.slice().sort((a,b)=>a.order-b.order);
+  document.getElementById('categoryGrid').innerHTML = ordered.map((c,i)=>`
+    <div class="item-card">
+      <div class="name"><span class="dot" style="background:${c.color}"></span>${c.name}</div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="edit" onclick="openCategoryModal(${c.id})">編集</button>
+        ${canManage ? `<div class="order-btns">
+          <button ${i===0?'disabled':''} onclick="moveCategory(${c.id},-1)">▲</button>
+          <button ${i===ordered.length-1?'disabled':''} onclick="moveCategory(${c.id},1)">▼</button>
+        </div>` : ''}
+      </div>
+    </div>
+  `).join('') || '<div style="color:var(--ink-soft);font-size:13px;">カテゴリが登録されていません</div>';
+
+  document.getElementById('newCategoryBtn').style.display = canManage ? 'inline-block' : 'none';
+}
+
+async function moveCategory(id, dir){
+  const ordered = categoryList.slice().sort((a,b)=>a.order-b.order);
+  const idx = ordered.findIndex(c=>c.id===id);
+  const swapIdx = idx+dir;
+  if(swapIdx<0 || swapIdx>=ordered.length) return;
+  const a = ordered[idx], b = ordered[swapIdx];
+  await Promise.all([
+    api('/categories/'+a.id, {method:'PUT', body: JSON.stringify({order:b.order})}),
+    api('/categories/'+b.id, {method:'PUT', body: JSON.stringify({order:a.order})}),
+  ]);
+  await loadAll();
+}
+
+function openCategoryModal(id){
+  editingCategoryId = id || null;
+  const c = id ? categoryById(id) : null;
+  document.getElementById('categoryModalTitle').textContent = c ? 'カテゴリを編集' : 'カテゴリを追加';
+  document.getElementById('c-name').value = c ? c.name : '';
+  renderSwatchGrid('c-color-grid', 'c-color', c ? c.color : null);
+  document.getElementById('categoryDeleteBtn').style.display = (c && currentUser.isAdmin) ? 'inline-block' : 'none';
+  document.getElementById('categoryModalBg').classList.add('active');
+}
+document.getElementById('newCategoryBtn').onclick = ()=>openCategoryModal(null);
+document.getElementById('categoryCancelBtn').onclick = ()=>document.getElementById('categoryModalBg').classList.remove('active');
+
+document.getElementById('categorySaveBtn').onclick = async ()=>{
+  const name = document.getElementById('c-name').value.trim();
+  const color = document.getElementById('c-color').value;
+  if(!name){ alert('カテゴリ名を入力してください'); return; }
+  try{
+    if(editingCategoryId){
+      await api('/categories/'+editingCategoryId, {method:'PUT', body: JSON.stringify({name, color})});
+    }else{
+      await api('/categories', {method:'POST', body: JSON.stringify({name, color})});
+    }
+    document.getElementById('categoryModalBg').classList.remove('active');
+    await loadAll();
+  }catch(e){ alert(e.message); }
+};
+
+document.getElementById('categoryDeleteBtn').onclick = async ()=>{
+  if(!editingCategoryId) return;
+  if(!confirm('このカテゴリを削除しますか? 使用していたタスクは「未分類」になります。')) return;
+  await api('/categories/'+editingCategoryId, {method:'DELETE'});
+  document.getElementById('categoryModalBg').classList.remove('active');
+  await loadAll();
+};
+
+// ---------- recurring tasks ----------
+const FREQ_LABEL = {monthly:'毎月', weekly:'毎週'};
+const DOW_LABEL = ['日','月','火','水','木','金','土'];
+
+function recurringWhenLabel(r){
+  if(r.frequency==='monthly') return `毎月${r.dayOfMonth}日`;
+  return `毎週${DOW_LABEL[r.dayOfWeek]}曜日`;
+}
+
+function renderRecurring(){
+  const canManage = currentUser && currentUser.isAdmin;
+  const ordered = recurringList.slice().sort((a,b)=>a.order-b.order);
+  document.getElementById('recurringGrid').innerHTML = ordered.map((r,i)=>`
+    <div class="item-card">
+      <div class="name">${r.category?`<span class="dot" style="background:${r.category.color}"></span>`:''}${r.title}${!r.active?' (停止中)':''}</div>
+      <div class="role">${recurringWhenLabel(r)} ・ ${r.assignee?r.assignee.name:'未割当'}</div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="edit" onclick="openRecurringModal(${r.id})">編集</button>
+        ${canManage ? `<div class="order-btns">
+          <button ${i===0?'disabled':''} onclick="moveRecurring(${r.id},-1)">▲</button>
+          <button ${i===ordered.length-1?'disabled':''} onclick="moveRecurring(${r.id},1)">▼</button>
+        </div>` : ''}
+      </div>
+    </div>
+  `).join('') || '<div style="color:var(--ink-soft);font-size:13px;">定例タスクが登録されていません</div>';
+
+  document.getElementById('newRecurringBtn').style.display = canManage ? 'inline-block' : 'none';
+  document.getElementById('runRecurringNowBtn').style.display = canManage ? 'inline-block' : 'none';
+}
+
+async function moveRecurring(id, dir){
+  const ordered = recurringList.slice().sort((a,b)=>a.order-b.order);
+  const idx = ordered.findIndex(r=>r.id===id);
+  const swapIdx = idx+dir;
+  if(swapIdx<0 || swapIdx>=ordered.length) return;
+  const a = ordered[idx], b = ordered[swapIdx];
+  await Promise.all([
+    api('/recurring/'+a.id, {method:'PUT', body: JSON.stringify({order:b.order})}),
+    api('/recurring/'+b.id, {method:'PUT', body: JSON.stringify({order:a.order})}),
+  ]);
+  await loadAll();
+}
+
+function toggleFreqBlocks(){
+  const f = document.getElementById('r-frequency').value;
+  document.getElementById('r-monthly-block').style.display = f==='monthly' ? 'block' : 'none';
+  document.getElementById('r-weekly-block').style.display = f==='weekly' ? 'block' : 'none';
+}
+document.getElementById('r-frequency').onchange = toggleFreqBlocks;
+
+// 毎月の日にち(1〜28)の選択肢を用意
+(function initDayOfMonthOptions(){
+  const sel = document.getElementById('r-dayofmonth');
+  sel.innerHTML = Array.from({length:28}, (_,i)=>i+1).map(d=>`<option value="${d}">${d}日</option>`).join('');
+})();
+
+function openRecurringModal(id){
+  editingRecurringId = id || null;
+  const r = id ? recurringList.find(x=>x.id===id) : null;
+  document.getElementById('recurringModalTitle').textContent = r ? '定例タスクを編集' : '定例タスクを追加';
+  document.getElementById('r-title').value = r ? r.title : '';
+  document.getElementById('r-desc').value = r ? r.description : '';
+  fillCategorySelect(document.getElementById('r-category'), r ? r.categoryId : null);
+  fillAssigneeSelect(document.getElementById('r-assignee'), r ? r.assigneeId : null);
+  document.getElementById('r-priority').value = r ? r.priority : 'normal';
+  document.getElementById('r-dueoffset').value = r ? r.dueOffsetDays : 0;
+  document.getElementById('r-frequency').value = r ? r.frequency : 'monthly';
+  document.getElementById('r-dayofmonth').value = r && r.dayOfMonth ? r.dayOfMonth : 1;
+  document.getElementById('r-dayofweek').value = r && r.dayOfWeek !== null && r.dayOfWeek !== undefined ? r.dayOfWeek : 1;
+  document.getElementById('r-active').checked = r ? r.active : true;
+  toggleFreqBlocks();
+  document.getElementById('recurringDeleteBtn').style.display = r ? 'inline-block' : 'none';
+  document.getElementById('recurringModalBg').classList.add('active');
+}
+document.getElementById('newRecurringBtn').onclick = ()=>openRecurringModal(null);
+document.getElementById('recurringCancelBtn').onclick = ()=>document.getElementById('recurringModalBg').classList.remove('active');
+
+document.getElementById('recurringSaveBtn').onclick = async ()=>{
+  const title = document.getElementById('r-title').value.trim();
+  if(!title){ alert('タイトルを入力してください'); return; }
+  const frequency = document.getElementById('r-frequency').value;
+  const payload = {
+    title,
+    description: document.getElementById('r-desc').value.trim(),
+    categoryId: document.getElementById('r-category').value || null,
+    assigneeId: document.getElementById('r-assignee').value || null,
+    priority: document.getElementById('r-priority').value,
+    dueOffsetDays: Number(document.getElementById('r-dueoffset').value)||0,
+    frequency,
+    dayOfMonth: frequency==='monthly' ? Number(document.getElementById('r-dayofmonth').value) : null,
+    dayOfWeek: frequency==='weekly' ? Number(document.getElementById('r-dayofweek').value) : null,
+    active: document.getElementById('r-active').checked,
+  };
+  try{
+    if(editingRecurringId){
+      await api('/recurring/'+editingRecurringId, {method:'PUT', body: JSON.stringify(payload)});
+    }else{
+      await api('/recurring', {method:'POST', body: JSON.stringify(payload)});
+    }
+    document.getElementById('recurringModalBg').classList.remove('active');
+    await loadAll();
+  }catch(e){ alert(e.message); }
+};
+
+document.getElementById('recurringDeleteBtn').onclick = async ()=>{
+  if(!editingRecurringId) return;
+  if(!confirm('この定例タスクを削除しますか? 既に生成済みのタスクは削除されません。')) return;
+  await api('/recurring/'+editingRecurringId, {method:'DELETE'});
+  document.getElementById('recurringModalBg').classList.remove('active');
+  await loadAll();
+};
+
+document.getElementById('runRecurringNowBtn').onclick = async ()=>{
+  const msgEl = document.getElementById('recurringMsg');
+  msgEl.textContent = '実行中...';
+  try{
+    const res = await api('/recurring/generate', {method:'POST'});
+    msgEl.textContent = res.message;
+    await loadAll();
+  }catch(e){
+    msgEl.textContent = 'エラー: ' + e.message;
+  }
+};
+
+// ---------- boot ----------
+async function startApp(){
+  document.getElementById('login').style.display='none';
+  document.getElementById('app').style.display='block';
+  document.getElementById('whoamiName').textContent = currentUser.name + (currentUser.isAdmin?' (管理者)':'');
+  document.getElementById('whoamiDot').style.background = currentUser.color;
+  await loadAll();
+}
+
+(async function init(){
+  const saved = sessionStorage.getItem('tm_user');
+  if(saved){
+    currentUser = JSON.parse(saved);
+    startApp();
+  }else{
+    await loadStaffForLogin();
+  }
+})();
+</script>
+</body>
+</html>

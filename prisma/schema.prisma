@@ -1,0 +1,85 @@
+// ローカル開発用スキーマ(SQLite)。
+// 本番(Vercel)ではビルド時に schema.production.prisma の内容に自動で差し替わります(scripts/prepare-schema.js)。
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Staff {
+  id        Int      @id @default(autoincrement())
+  name      String
+  password  String
+  color     String   @default("#5b6ee8")
+  isAdmin   Boolean  @default(false)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  tasks     Task[]
+  recurringTasks RecurringTask[]
+  comments  Comment[]
+}
+
+model Category {
+  id        Int      @id @default(autoincrement())
+  name      String
+  color     String   @default("#5b6ee8")
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  tasks     Task[]
+  recurringTasks RecurringTask[]
+}
+
+model RecurringTask {
+  id                 Int      @id @default(autoincrement())
+  title              String
+  description        String   @default("")
+  categoryId         Int?
+  category           Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  assigneeId         Int?
+  assignee           Staff?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  priority           String   @default("normal")
+  frequency          String   // "monthly" or "weekly"
+  dayOfMonth         Int?     // 1-28 (frequency = monthly)
+  dayOfWeek          Int?     // 0(日)-6(土) (frequency = weekly)
+  dueOffsetDays      Int      @default(0)
+  active             Boolean  @default(true)
+  order              Int      @default(0)
+  lastGeneratedPeriod String?
+  createdAt          DateTime @default(now())
+  tasks              Task[]
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  taskId    Int
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId  Int?
+  author    Staff?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model Task {
+  id          Int      @id @default(autoincrement())
+  title       String
+  categoryId  Int?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  description String   @default("")
+  status      String   @default("todo") // todo / doing / review / done
+  priority    String   @default("normal") // low / normal / high
+  startDate   DateTime?
+  dueDate     DateTime?
+  progress    Int      @default(0) // 0-100
+  order       Int      @default(0)
+  recurringTaskId Int?
+  recurringTask   RecurringTask? @relation(fields: [recurringTaskId], references: [id], onDelete: SetNull)
+  assigneeId  Int?
+  assignee    Staff?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  comments    Comment[]
+}
