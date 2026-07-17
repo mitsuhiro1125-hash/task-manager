@@ -9,7 +9,7 @@
     --paper:#f6f3ec; --line:#e3ddcd; --ink:#232946; --ink-soft:#5b5f79;
     --hanko:#b23a2f; --card:#ffffff;
     --shadow:0 1px 2px rgba(35,41,70,.08),0 2px 8px rgba(35,41,70,.06);
-    --todo:#9aa0c3; --doing:#b8860b; --review:#3d7a99; --done:#3f7d4f;
+    --todo:#c0392b; --doing:#e07b1a; --review:#2980b9; --done:#2e8b52;
   }
   *{box-sizing:border-box;}
   body{margin:0;font-family:"Hiragino Sans","Yu Gothic",-apple-system,sans-serif;background:var(--paper);color:var(--ink);}
@@ -102,6 +102,8 @@
   table.tasklist th{text-align:left;font-size:11.5px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;padding:10px 12px;border-bottom:1px solid var(--line);}
   table.tasklist td{padding:10px 12px;border-bottom:1px solid var(--line);font-size:13.5px;vertical-align:middle;}
   table.tasklist tr:last-child td{border-bottom:none;}
+  table.tasklist tbody tr:nth-child(even){background:#efece2;}
+  table.tasklist tbody tr:hover{background:#e9e4d4;}
   .badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:11px;font-weight:700;color:#fff;}
   .badge.todo{background:var(--todo);} .badge.doing{background:var(--doing);}
   .badge.review{background:var(--review);} .badge.done{background:var(--done);}
@@ -129,11 +131,12 @@
   .gantt-empty{padding:30px;text-align:center;color:var(--ink-soft);font-size:13px;}
 
   /* ---------- master (staff / category) ---------- */
-  .subtabs{display:flex;gap:6px;margin-bottom:14px;}
+  .subtabs{display:flex;gap:6px;margin-bottom:14px;position:sticky;top:var(--header-h,56px);background:var(--paper);z-index:9;padding:6px 0;}
   .subtabs button{padding:7px 14px;border:1px solid var(--line);background:var(--card);border-radius:5px;font-size:12.5px;color:var(--ink-soft);font-weight:600;}
   .subtabs button.active{background:var(--ink);color:var(--paper);border-color:var(--ink);}
   .master-pane{display:none;}
   .master-pane.active{display:block;}
+  .master-pane .toolbar{position:sticky;top:calc(var(--header-h,56px) + 46px);background:var(--paper);z-index:8;padding:8px 0;border-bottom:1px dashed var(--line);margin-bottom:14px;}
   .grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
   .item-card{background:var(--card);border-radius:8px;padding:14px;box-shadow:var(--shadow);}
   .item-card .name{font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:4px;}
@@ -166,7 +169,7 @@
     header{padding:10px 12px;}
     main{padding:14px 12px 100px;}
     table.tasklist{font-size:12px;}
-    table.tasklist th:nth-child(4),table.tasklist td:nth-child(4){display:none;}
+    table.tasklist th:nth-child(5),table.tasklist td:nth-child(5){display:none;}
     .fab{right:16px;bottom:16px;}
   }
 </style>
@@ -187,7 +190,7 @@
 </div>
 
 <div id="app">
-  <header>
+  <header id="siteHeader">
     <h1>タスク管理</h1>
     <nav>
       <button data-view="tasks" class="active">タスク一覧</button>
@@ -238,7 +241,7 @@
       </div>
       <table class="tasklist">
         <thead><tr>
-          <th id="thOrder" style="display:none;"></th><th>タスク</th><th>担当者</th><th>状態</th><th>優先度</th><th>期限</th><th>進捗</th><th></th>
+          <th id="thOrder" style="display:none;"></th><th>タスク</th><th>担当者</th><th>状態</th><th>優先度</th><th>期限</th><th></th>
         </tr></thead>
         <tbody id="taskTbody"></tbody>
       </table>
@@ -246,6 +249,13 @@
 
     <!-- GANTT -->
     <section class="view" id="view-gantt">
+      <div class="toolbar">
+        <button id="ganttPrevBtn">← 前月</button>
+        <div id="ganttMonthLabel" style="font-weight:700;font-family:Georgia,serif;font-size:15px;padding:0 6px;"></div>
+        <button id="ganttNextBtn">翌月 →</button>
+        <div class="spacer"></div>
+        <button id="ganttTodayBtn">今月</button>
+      </div>
       <div class="gantt-wrap"><div id="ganttRoot"></div></div>
     </section>
 
@@ -275,7 +285,7 @@
 
       <div class="master-pane" id="pane-recurring">
         <div class="toolbar">
-          <button id="runRecurringNowBtn">今すぐ生成を実行(テスト用)</button>
+          <button id="runRecurringNowBtn">今すぐ生成を実行</button>
           <div class="spacer"></div>
           <button class="btn-primary" id="newRecurringBtn">＋ 定例タスクを追加</button>
         </div>
@@ -473,6 +483,12 @@ let editingCategoryId = null;
 let editingRecurringId = null;
 
 // ---------- helpers ----------
+function updateHeaderHeightVar(){
+  const el = document.getElementById('siteHeader');
+  if(el) document.documentElement.style.setProperty('--header-h', el.offsetHeight + 'px');
+}
+window.addEventListener('resize', updateHeaderHeightVar);
+
 function todayStr(){ return new Date().toISOString().slice(0,10); }
 function isOverdue(due, status){ return due && status!=='done' && due.slice(0,10) < todayStr(); }
 function fmtDate(d){ return d ? d.slice(0,10) : ''; }
@@ -531,6 +547,7 @@ document.querySelectorAll('header nav button').forEach(btn=>{
     document.querySelectorAll('main .view').forEach(v=>v.classList.remove('active'));
     document.getElementById('view-'+btn.dataset.view).classList.add('active');
     if(btn.dataset.view==='gantt') renderGantt();
+    updateHeaderHeightVar();
   };
 });
 
@@ -635,10 +652,9 @@ function renderTasks(){
       <td><span class="badge ${t.status}">${STATUS_LABEL[t.status]}</span></td>
       <td class="${t.priority==='high'?'pri-high':''}">${PRI_LABEL[t.priority]}</td>
       <td class="due ${ov?'overdue':''}">${fmtDate(t.dueDate)}</td>
-      <td>${t.progress}%</td>
       <td class="row-actions"><button onclick="openTaskModal(${t.id})">編集</button><button onclick="duplicateTask(${t.id})">複製</button></td>
     </tr>`;
-  }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--ink-soft);padding:24px;">該当するタスクはありません</td></tr>';
+  }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:24px;">該当するタスクはありません</td></tr>';
 }
 
 async function moveTask(id, dir){
@@ -818,54 +834,80 @@ document.getElementById('exportCsvBtn').onclick = ()=>{
 };
 
 // ---------- gantt ----------
+let ganttMonthOffset = 0; // 0=今月, -1=前月, +1=翌月...
+
+function ganttTargetMonth(){
+  const now = new Date();
+  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() + ganttMonthOffset, 1));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 }; // month: 1-12
+}
+
+document.getElementById('ganttPrevBtn').onclick = ()=>{ ganttMonthOffset--; renderGantt(); };
+document.getElementById('ganttNextBtn').onclick = ()=>{ ganttMonthOffset++; renderGantt(); };
+document.getElementById('ganttTodayBtn').onclick = ()=>{ ganttMonthOffset=0; renderGantt(); };
+
 function renderGantt(){
-  const withDates = taskList.filter(t=>t.startDate && t.dueDate);
+  const { year, month } = ganttTargetMonth();
+  const monthStart = new Date(Date.UTC(year, month - 1, 1));
+  const daysCount = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthEnd = new Date(Date.UTC(year, month - 1, daysCount));
+
+  document.getElementById('ganttMonthLabel').textContent = `${year}年${month}月`;
+
+  // この月の範囲(1日〜末日)と少しでも重なるタスクだけを対象にする
+  const inRange = taskList.filter(t=>{
+    if(!t.startDate || !t.dueDate) return false;
+    const s = new Date(t.startDate.slice(0,10));
+    const e = new Date(t.dueDate.slice(0,10));
+    return e >= monthStart && s <= monthEnd;
+  });
+
   const root = document.getElementById('ganttRoot');
-  if(withDates.length===0){
-    root.innerHTML = '<div class="gantt-empty">開始日と期限の両方が設定されたタスクがありません。タスク一覧から日付を設定してください。</div>';
-    return;
-  }
   const DAY = 26;
-  let minDate = withDates.reduce((m,t)=>t.startDate<m?t.startDate:m, withDates[0].startDate);
-  let maxDate = withDates.reduce((m,t)=>t.dueDate>m?t.dueDate:m, withDates[0].dueDate);
-  const start = new Date(minDate.slice(0,10)); start.setDate(start.getDate()-2);
-  const end = new Date(maxDate.slice(0,10)); end.setDate(end.getDate()+3);
-  const totalDays = Math.max(1, Math.round((end-start)/86400000));
-  const today = new Date(todayStr());
-  const todayOffset = Math.round((today-start)/86400000);
 
   let headerDays = '';
-  for(let i=0;i<totalDays;i++){
-    const d = new Date(start); d.setDate(d.getDate()+i);
-    const isWeekend = d.getDay()===0 || d.getDay()===6;
-    const label = d.getDate()===1 ? (d.getMonth()+1)+'/'+d.getDate() : (d.getDate()%5===0 ? d.getDate() : '');
-    headerDays += `<div class="gantt-day ${isWeekend?'weekend':''}" style="width:${DAY}px;">${label}</div>`;
+  for(let d=1; d<=daysCount; d++){
+    const dateObj = new Date(Date.UTC(year, month - 1, d));
+    const isWeekend = dateObj.getUTCDay()===0 || dateObj.getUTCDay()===6;
+    headerDays += `<div class="gantt-day ${isWeekend?'weekend':''}" style="width:${DAY}px;">${d}</div>`;
   }
 
-  let rows = withDates.slice().sort((a,b)=>a.startDate.localeCompare(b.startDate)).map(t=>{
-    const s = new Date(t.startDate.slice(0,10));
-    const dueD = new Date(t.dueDate.slice(0,10));
-    const offset = Math.round((s-start)/86400000);
-    const len = Math.max(1, Math.round((dueD-s)/86400000)+1);
-    const color = t.category ? t.category.color : (t.assignee ? t.assignee.color : '#9aa0c3');
-    return `<div class="gantt-row">
-      <div class="gantt-label"><div class="t">${t.title}</div><div class="a">${t.assignee?t.assignee.name:'未割当'} ・ ${STATUS_LABEL[t.status]}</div></div>
-      <div class="gantt-track" style="width:${totalDays*DAY}px;">
-        <div class="gantt-bar" style="left:${offset*DAY}px;width:${len*DAY-2}px;background:${color};">
-          <div class="fill" style="width:${100-t.progress}%;left:${t.progress}%;"></div>
+  const today = new Date(todayStr());
+  const showTodayLine = today >= monthStart && today <= monthEnd;
+  const todayOffset = Math.round((today-monthStart)/86400000);
+
+  let rows;
+  if(inRange.length===0){
+    rows = '';
+  }else{
+    rows = inRange.slice().sort((a,b)=>a.startDate.localeCompare(b.startDate)).map(t=>{
+      const s = new Date(t.startDate.slice(0,10));
+      const e = new Date(t.dueDate.slice(0,10));
+      // 表示月の範囲にクリップする(月をまたぐタスクは、この月の部分だけ描画)
+      const clipS = s < monthStart ? monthStart : s;
+      const clipE = e > monthEnd ? monthEnd : e;
+      const offset = Math.round((clipS-monthStart)/86400000);
+      const len = Math.max(1, Math.round((clipE-clipS)/86400000)+1);
+      const color = t.category ? t.category.color : (t.assignee ? t.assignee.color : '#9aa0c3');
+      return `<div class="gantt-row">
+        <div class="gantt-label"><div class="t">${t.title}</div><div class="a">${t.assignee?t.assignee.name:'未割当'} ・ ${STATUS_LABEL[t.status]}</div></div>
+        <div class="gantt-track" style="width:${daysCount*DAY}px;">
+          <div class="gantt-bar" style="left:${offset*DAY}px;width:${len*DAY-2}px;background:${color};">
+            <div class="fill" style="width:${100-t.progress}%;left:${t.progress}%;"></div>
+          </div>
         </div>
-      </div>
-    </div>`;
-  }).join('');
+      </div>`;
+    }).join('');
+  }
 
   root.innerHTML = `
     <div class="gantt-header">
       <div class="gantt-label"></div>
       <div style="display:flex;position:relative;">${headerDays}
-        <div class="gantt-today" style="left:${todayOffset*DAY}px;"></div>
+        ${showTodayLine ? `<div class="gantt-today" style="left:${todayOffset*DAY}px;"></div>` : ''}
       </div>
     </div>
-    <div class="gantt">${rows}</div>
+    <div class="gantt">${rows || '<div class="gantt-empty">この月に該当する(開始日・期限が設定された)タスクはありません。</div>'}</div>
   `;
 }
 
@@ -1067,7 +1109,7 @@ document.getElementById('r-frequency').onchange = toggleFreqBlocks;
 // 毎月の日にち(1〜28)の選択肢を用意
 (function initDayOfMonthOptions(){
   const sel = document.getElementById('r-dayofmonth');
-  sel.innerHTML = Array.from({length:28}, (_,i)=>i+1).map(d=>`<option value="${d}">${d}日</option>`).join('');
+  sel.innerHTML = Array.from({length:31}, (_,i)=>i+1).map(d=>`<option value="${d}">${d}日${d>28?'(月末調整あり)':''}</option>`).join('');
 })();
 
 function openRecurringModal(id){
@@ -1144,6 +1186,7 @@ async function startApp(){
   document.getElementById('app').style.display='block';
   document.getElementById('whoamiName').textContent = currentUser.name + (currentUser.isAdmin?' (管理者)':'');
   document.getElementById('whoamiDot').style.background = currentUser.color;
+  updateHeaderHeightVar();
   await loadAll();
 }
 
