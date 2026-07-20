@@ -109,6 +109,7 @@
   table.tasklist tr:last-child td{border-bottom:none;}
   table.tasklist tbody tr:nth-child(even){background:#efece2;}
   table.tasklist tbody tr:hover{background:#e9e4d4;}
+  .task-title-cell:hover{text-decoration:underline;}
   .badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:11px;font-weight:700;color:#fff;}
   .badge.todo{background:var(--todo);} .badge.doing{background:var(--doing);}
   .badge.review{background:var(--review);} .badge.done{background:var(--done);}
@@ -237,6 +238,7 @@
           <option value="done">完了</option>
         </select>
         <select id="filterAssignee"><option value="">担当者: すべて</option></select>
+        <select id="filterCategory"><option value="">カテゴリ: すべて</option></select>
         <select id="sortMode">
           <option value="due">並び替え: 期限順</option>
           <option value="manual">並び替え: 手動順</option>
@@ -621,7 +623,13 @@ function renderFilters(){
   const cur = sel.value;
   sel.innerHTML = '<option value="">担当者: すべて</option>' + staffList.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
   sel.value = cur;
+
+  const catSel = document.getElementById('filterCategory');
+  const catCur = catSel.value;
+  catSel.innerHTML = '<option value="">カテゴリ: すべて</option>' + categoryList.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  catSel.value = catCur;
 }
+document.getElementById('filterCategory').onchange = renderTasks;
 document.getElementById('filterStatus').onchange = renderTasks;
 document.getElementById('filterAssignee').onchange = renderTasks;
 document.getElementById('sortMode').onchange = renderTasks;
@@ -630,11 +638,13 @@ document.getElementById('sortMode').onchange = renderTasks;
 function renderTasks(){
   const statusF = document.getElementById('filterStatus').value;
   const assigneeF = document.getElementById('filterAssignee').value;
+  const categoryF = document.getElementById('filterCategory').value;
   const sortMode = document.getElementById('sortMode').value;
   let list = taskList.slice();
   if(statusF === 'not_done') list = list.filter(t=>t.status!=='done');
   else if(statusF) list = list.filter(t=>t.status===statusF);
   if(assigneeF) list = list.filter(t=>String(t.assigneeId)===assigneeF);
+  if(categoryF) list = list.filter(t=>String(t.categoryId)===categoryF);
 
   if(sortMode==='manual'){
     list.sort((a,b)=>a.order-b.order);
@@ -652,7 +662,7 @@ function renderTasks(){
       </div></td>` : '<td style="display:none;"></td>';
     return `<tr>
       ${orderCell}
-      <td>${t.title}${t.category?`<div style="font-size:11px;color:var(--ink-soft);"><span class="cat-chip"><span class="dot" style="background:${t.category.color}"></span>${t.category.name}</span></div>`:''}</td>
+      <td class="task-title-cell" style="cursor:pointer;" onclick="openTaskModal(${t.id})">${t.title}${t.category?`<div style="font-size:11px;color:var(--ink-soft);"><span class="cat-chip"><span class="dot" style="background:${t.category.color}"></span>${t.category.name}</span></div>`:''}</td>
       <td>${t.assignee?`<span class="assignee-chip"><span class="dot" style="background:${t.assignee.color}"></span>${t.assignee.name}</span>`:'<span style="color:var(--ink-soft);">未割当</span>'}</td>
       <td><span class="badge ${t.status}">${STATUS_LABEL[t.status]}</span></td>
       <td class="${t.priority==='high'?'pri-high':''}">${PRI_LABEL[t.priority]}</td>
@@ -809,10 +819,12 @@ function csvEscape(v){
 document.getElementById('exportCsvBtn').onclick = ()=>{
   const statusF = document.getElementById('filterStatus').value;
   const assigneeF = document.getElementById('filterAssignee').value;
+  const categoryF = document.getElementById('filterCategory').value;
   let list = taskList.slice();
   if(statusF === 'not_done') list = list.filter(t=>t.status!=='done');
   else if(statusF) list = list.filter(t=>t.status===statusF);
   if(assigneeF) list = list.filter(t=>String(t.assigneeId)===assigneeF);
+  if(categoryF) list = list.filter(t=>String(t.categoryId)===categoryF);
 
   const header = ['タスク名','カテゴリ','担当者','状態','優先度','開始日','期限','進捗(%)','詳細'];
   const rows = list.map(t=>[
