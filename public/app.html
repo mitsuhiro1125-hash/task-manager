@@ -158,7 +158,7 @@
   .modal label{display:block;font-size:12px;color:var(--ink-soft);margin:12px 0 4px;}
   .modal input,.modal select,.modal textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:4px;background:#fdfcf9;}
   .modal input[type="date"]{cursor:pointer;}
-  .modal textarea{min-height:60px;resize:vertical;}
+  .modal textarea{min-height:130px;resize:vertical;}
   .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;}
   .modal-actions button{padding:9px 16px;border-radius:5px;font-size:13px;font-weight:600;border:1px solid var(--line);background:#fdfcf9;}
   .modal-actions .save{background:var(--ink);color:var(--paper);border-color:var(--ink);}
@@ -207,6 +207,7 @@
     <div class="whoami">
       <span class="dot" id="whoamiDot"></span>
       <span id="whoamiName"></span>
+      <button id="changePasswordBtn">パスワード変更</button>
       <button id="logoutBtn">ログアウト</button>
     </div>
   </header>
@@ -309,6 +310,7 @@
 <div class="modal-bg" id="taskModalBg">
   <div class="modal">
     <h3 id="taskModalTitle">新規タスク</h3>
+    <div id="taskCreatorInfo" style="font-size:11.5px;color:var(--ink-soft);margin-bottom:8px;display:none;"></div>
 
     <label>カテゴリ</label>
     <select id="f-category"><option value="">未分類</option></select>
@@ -452,6 +454,22 @@
   </div>
 </div>
 
+<!-- SELF PASSWORD CHANGE MODAL -->
+<div class="modal-bg" id="selfPasswordModalBg">
+  <div class="modal">
+    <h3>パスワード変更</h3>
+    <label>新しいパスワード</label>
+    <input id="sp-new" type="text" />
+    <label>新しいパスワード(確認)</label>
+    <input id="sp-confirm" type="text" />
+    <div class="login-err" id="spErr"></div>
+    <div class="modal-actions">
+      <button id="spCancelBtn">キャンセル</button>
+      <button class="save" id="spSaveBtn">変更する</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const STATUS_LABEL = {todo:'未着手', doing:'進行中', review:'確認中', done:'完了'};
 const PRI_LABEL = {low:'低', normal:'中', high:'高'};
@@ -544,6 +562,27 @@ document.getElementById('loginBtn').onclick = async ()=>{
 document.getElementById('logoutBtn').onclick = ()=>{
   sessionStorage.removeItem('tm_user');
   location.reload();
+};
+
+document.getElementById('changePasswordBtn').onclick = ()=>{
+  document.getElementById('sp-new').value = '';
+  document.getElementById('sp-confirm').value = '';
+  document.getElementById('spErr').textContent = '';
+  document.getElementById('selfPasswordModalBg').classList.add('active');
+};
+document.getElementById('spCancelBtn').onclick = ()=>document.getElementById('selfPasswordModalBg').classList.remove('active');
+document.getElementById('spSaveBtn').onclick = async ()=>{
+  const p1 = document.getElementById('sp-new').value;
+  const p2 = document.getElementById('sp-confirm').value;
+  const errEl = document.getElementById('spErr');
+  if(!p1){ errEl.textContent = 'パスワードを入力してください'; return; }
+  if(p1 !== p2){ errEl.textContent = '確認用パスワードが一致しません'; return; }
+  try{
+    await api('/staff/'+currentUser.id, {method:'PUT', body: JSON.stringify({password:p1})});
+    document.getElementById('selfPasswordModalBg').classList.remove('active');
+  }catch(e){
+    errEl.textContent = e.message;
+  }
 };
 
 // ---------- nav ----------
@@ -707,6 +746,16 @@ function openTaskModal(id){
   document.getElementById('f-status').value = t ? t.status : 'todo';
   document.getElementById('f-progress').value = t ? t.progress : 0;
   document.getElementById('taskDeleteBtn').style.display = t ? 'inline-block' : 'none';
+  // 登録者情報(編集時のみ表示。表には出さず、詳細画面でのみ確認できる)
+  const creatorInfo = document.getElementById('taskCreatorInfo');
+  if(t){
+    const createdWhen = t.createdAt ? new Date(t.createdAt).toLocaleDateString('ja-JP') : '';
+    const creatorName = t.createdBy ? t.createdBy.name : (t.recurringTaskId ? '定例タスクによる自動登録' : '不明');
+    creatorInfo.textContent = `登録者: ${creatorName}${createdWhen?' ・ '+createdWhen:''}`;
+    creatorInfo.style.display = 'block';
+  }else{
+    creatorInfo.style.display = 'none';
+  }
   // 新規作成時は状態・進捗を隠す(既定値: 未着手・0%)。編集時のみ表示。
   document.getElementById('statusProgressBlock').style.display = t ? 'block' : 'none';
   document.getElementById('commentBlock').style.display = t ? 'block' : 'none';
@@ -736,6 +785,7 @@ document.getElementById('taskSaveBtn').onclick = async ()=>{
   }else{
     payload.status = 'todo';
     payload.progress = 0;
+    payload.createdById = currentUser.id;
   }
   if(!payload.title){ alert('タスク名を入力してください'); return; }
   if(editingTaskId){
@@ -805,6 +855,7 @@ async function duplicateTask(id){
     dueDate: t.dueDate,
     status: 'todo',
     progress: 0,
+    createdById: currentUser.id,
   })});
   await loadAll();
 }
@@ -937,7 +988,7 @@ function renderStaff(){
       <div class="name"><span class="dot" style="background:${s.color}"></span>${s.name}</div>
       <div class="role">${s.isAdmin?'管理者':'メンバー'}</div>
       <div style="display:flex;gap:6px;align-items:center;">
-        <button class="edit" onclick="openStaffModal(${s.id})">編集</button>
+        ${canManage ? `<button class="edit" onclick="openStaffModal(${s.id})">編集</button>` : ''}
         ${canManage ? `<div class="order-btns">
           <button ${i===0?'disabled':''} onclick="moveStaff(${s.id},-1)">▲</button>
           <button ${i===ordered.length-1?'disabled':''} onclick="moveStaff(${s.id},1)">▼</button>

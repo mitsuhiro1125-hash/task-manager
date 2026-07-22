@@ -6,6 +6,7 @@ export async function GET() {
     include: {
       assignee: { select: { id: true, name: true, color: true } },
       category: { select: { id: true, name: true, color: true } },
+      createdBy: { select: { id: true, name: true, color: true } },
     },
   });
   return Response.json(tasks);
@@ -13,7 +14,7 @@ export async function GET() {
 
 export async function POST(request) {
   const body = await request.json();
-  const { title, categoryId, description, status, priority, startDate, dueDate, progress, assigneeId } = body;
+  const { title, categoryId, description, status, priority, startDate, dueDate, progress, assigneeId, createdById } = body;
 
   if (!title) {
     return Response.json({ error: 'タスク名は必須です' }, { status: 400 });
@@ -32,11 +33,13 @@ export async function POST(request) {
       dueDate: dueDate ? new Date(dueDate) : null,
       progress: typeof progress === 'number' ? progress : 0,
       assigneeId: assigneeId ? Number(assigneeId) : null,
+      createdById: createdById ? Number(createdById) : null,
       order: (maxOrder._max.order || 0) + 1,
     },
     include: {
       assignee: { select: { id: true, name: true, color: true } },
       category: { select: { id: true, name: true, color: true } },
+      createdBy: { select: { id: true, name: true, color: true } },
     },
   });
 

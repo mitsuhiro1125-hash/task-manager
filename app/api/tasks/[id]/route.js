@@ -23,6 +23,7 @@ export async function PUT(request, { params }) {
     include: {
       assignee: { select: { id: true, name: true, color: true } },
       category: { select: { id: true, name: true, color: true } },
+      createdBy: { select: { id: true, name: true, color: true } },
     },
   });
 
