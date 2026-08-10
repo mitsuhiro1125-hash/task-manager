@@ -1,4 +1,5 @@
 const { prisma } = require('../../../lib/prisma');
+const { notifyTeams, taskCard, formatTaskLines } = require('../../../lib/teamsNotify');
 
 export async function GET() {
   const tasks = await prisma.task.findMany({
@@ -42,6 +43,12 @@ export async function POST(request) {
       createdBy: { select: { id: true, name: true, color: true } },
     },
   });
+
+  await notifyTeams(taskCard({
+    title: `🆕 新規タスク登録: ${created.title}`,
+    text: formatTaskLines(created),
+    color: '2980b9',
+  }));
 
   return Response.json(created, { status: 201 });
 }

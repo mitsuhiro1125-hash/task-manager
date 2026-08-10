@@ -353,8 +353,7 @@
     <div class="status-progress-block" id="commentBlock" style="display:none;">
       <label style="margin-top:0;">コメント</label>
       <div id="commentList" style="max-height:180px;overflow:auto;margin-bottom:8px;"></div>
-      <textarea id="newCommentText" placeholder="コメントを入力..." style="min-height:44px;"></textarea>
-      <button id="addCommentBtn" style="margin-top:6px;padding:7px 14px;border:1px solid var(--line);background:#fdfcf9;border-radius:4px;font-size:12.5px;">コメントを追加</button>
+      <textarea id="newCommentText" placeholder="コメントを入力...(下の「保存」ボタンで登録されます)" style="min-height:44px;"></textarea>
     </div>
 
     <div class="modal-actions">
@@ -790,6 +789,11 @@ document.getElementById('taskSaveBtn').onclick = async ()=>{
   if(!payload.title){ alert('タスク名を入力してください'); return; }
   if(editingTaskId){
     await api('/tasks/'+editingTaskId, {method:'PUT', body: JSON.stringify(payload)});
+    const commentText = document.getElementById('newCommentText').value.trim();
+    if(commentText){
+      await api('/tasks/'+editingTaskId+'/comments', {method:'POST', body: JSON.stringify({body:commentText, authorId: currentUser.id})});
+      document.getElementById('newCommentText').value = '';
+    }
   }else{
     await api('/tasks', {method:'POST', body: JSON.stringify(payload)});
   }
@@ -824,15 +828,6 @@ function renderComments(taskId, list){
   const bodies = document.querySelectorAll('#commentList .comment-item .body');
   list.forEach((c,i)=>{ if(bodies[i]) bodies[i].textContent = c.body; });
 }
-
-document.getElementById('addCommentBtn').onclick = async ()=>{
-  if(!editingTaskId) return;
-  const text = document.getElementById('newCommentText').value.trim();
-  if(!text) return;
-  await api('/tasks/'+editingTaskId+'/comments', {method:'POST', body: JSON.stringify({body:text, authorId: currentUser.id})});
-  document.getElementById('newCommentText').value = '';
-  await loadComments(editingTaskId);
-};
 
 async function deleteComment(taskId, commentId){
   if(!confirm('このコメントを削除しますか?')) return;

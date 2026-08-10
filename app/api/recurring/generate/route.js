@@ -1,4 +1,5 @@
 const { prisma } = require('../../../../lib/prisma');
+const { notifyTeams, taskCard } = require('../../../../lib/teamsNotify');
 
 // JSTでの「今日」を取得する
 function todayJST() {
@@ -79,6 +80,7 @@ async function generate() {
   let nextOrder = (maxOrderAgg._max.order || 0) + 1;
 
   const created = [];
+  const createdTitles = [];
   for (const { t, occDate } of toCreate) {
     const dueDate = new Date(occDate);
     dueDate.setUTCDate(dueDate.getUTCDate() + (t.dueOffsetDays || 0));
@@ -99,6 +101,17 @@ async function generate() {
       },
     });
     created.push(task.id);
+    createdTitles.push(`${task.title}(${ymd(occDate)})`);
+  }
+
+  if (created.length > 0) {
+    const list = createdTitles.slice(0, 10).join('  \n');
+    const more = createdTitles.length > 10 ? `  \n...ほか${createdTitles.length - 10}件` : '';
+    await notifyTeams(taskCard({
+      title: `🆕 定例タスクを${created.length}件自動登録しました`,
+      text: list + more,
+      color: '2980b9',
+    }));
   }
 
   return created;
