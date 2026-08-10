@@ -240,6 +240,7 @@
         </select>
         <select id="filterAssignee"><option value="">担当者: すべて</option></select>
         <select id="filterCategory"><option value="">カテゴリ: すべて</option></select>
+        <select id="filterMonth"><option value="">期限月: すべて</option></select>
         <select id="sortMode">
           <option value="due">並び替え: 期限順</option>
           <option value="manual">並び替え: 手動順</option>
@@ -666,8 +667,18 @@ function renderFilters(){
   const catCur = catSel.value;
   catSel.innerHTML = '<option value="">カテゴリ: すべて</option>' + categoryList.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
   catSel.value = catCur;
+
+  const monthSel = document.getElementById('filterMonth');
+  const monthCur = monthSel.value;
+  const months = Array.from(new Set(taskList.filter(t=>t.dueDate).map(t=>t.dueDate.slice(0,7)))).sort().reverse();
+  monthSel.innerHTML = '<option value="">期限月: すべて</option>' + months.map(m=>{
+    const [y, mo] = m.split('-');
+    return `<option value="${m}">${y}年${Number(mo)}月</option>`;
+  }).join('');
+  monthSel.value = monthCur;
 }
 document.getElementById('filterCategory').onchange = renderTasks;
+document.getElementById('filterMonth').onchange = renderTasks;
 document.getElementById('filterStatus').onchange = renderTasks;
 document.getElementById('filterAssignee').onchange = renderTasks;
 document.getElementById('sortMode').onchange = renderTasks;
@@ -677,12 +688,14 @@ function renderTasks(){
   const statusF = document.getElementById('filterStatus').value;
   const assigneeF = document.getElementById('filterAssignee').value;
   const categoryF = document.getElementById('filterCategory').value;
+  const monthF = document.getElementById('filterMonth').value;
   const sortMode = document.getElementById('sortMode').value;
   let list = taskList.slice();
   if(statusF === 'not_done') list = list.filter(t=>t.status!=='done');
   else if(statusF) list = list.filter(t=>t.status===statusF);
   if(assigneeF) list = list.filter(t=>String(t.assigneeId)===assigneeF);
   if(categoryF) list = list.filter(t=>String(t.categoryId)===categoryF);
+  if(monthF) list = list.filter(t=>t.dueDate && t.dueDate.slice(0,7)===monthF);
 
   if(sortMode==='manual'){
     list.sort((a,b)=>a.order-b.order);
@@ -866,11 +879,13 @@ document.getElementById('exportCsvBtn').onclick = ()=>{
   const statusF = document.getElementById('filterStatus').value;
   const assigneeF = document.getElementById('filterAssignee').value;
   const categoryF = document.getElementById('filterCategory').value;
+  const monthF = document.getElementById('filterMonth').value;
   let list = taskList.slice();
   if(statusF === 'not_done') list = list.filter(t=>t.status!=='done');
   else if(statusF) list = list.filter(t=>t.status===statusF);
   if(assigneeF) list = list.filter(t=>String(t.assigneeId)===assigneeF);
   if(categoryF) list = list.filter(t=>String(t.categoryId)===categoryF);
+  if(monthF) list = list.filter(t=>t.dueDate && t.dueDate.slice(0,7)===monthF);
 
   const header = ['タスク名','カテゴリ','担当者','状態','優先度','開始日','期限','進捗(%)','詳細'];
   const rows = list.map(t=>[
